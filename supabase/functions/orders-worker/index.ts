@@ -128,6 +128,10 @@ function mapOrder(payload: JsonObject): { event: string | null; order: OrderReco
   );
   const paymentStatus = skalePaymentStatus || transactionPaymentStatus;
   const trackingStatus = cleanString(getPath(payload, ["skaletracking", "status_entrega"]));
+  // With several kits, "product" has only the first one; "transaction" has the whole order.
+  const firstKitPrice = centsToMoney(getPath(payload, ["product", "price"]));
+  const orderUnits = getPath(payload, ["transaction", "quantity"]);
+  const hasSeveralKits = Number(orderUnits) > Number(getPath(payload, ["product", "quantity"]));
 
   return {
     event,
@@ -137,8 +141,12 @@ function mapOrder(payload: JsonObject): { event: string | null; order: OrderReco
       data: dateTimeInSaoPaulo(payload),
       nome_cliente: cleanString(getPath(payload, ["customer", "name"])),
       contato_cliente: phone || email,
-      valor: centsToMoney(getPath(payload, ["product", "price"])),
-      product_units: sumProductUnits(getPath(payload, ["product", "products"])),
+      valor: hasSeveralKits
+        ? centsToMoney(getPath(payload, ["transaction", "total_price"])) ?? firstKitPrice
+        : firstKitPrice,
+      product_units: sumProductUnits(
+        hasSeveralKits ? [{ quantity: orderUnits }] : getPath(payload, ["product", "products"]),
+      ),
       observacao: cleanString(getPath(payload, ["skaletracking", "observacao"])),
       tratamento: cleanString(getPath(payload, ["product", "name"])),
       documento: cleanString(getPath(payload, ["customer", "doc"])),

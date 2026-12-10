@@ -171,3 +171,31 @@ test('worker snapshots created, duplicate and updated orders before archive; fai
     else { assert.equal(response.status,200); assert.ok(archive>calls.indexOf(writer)) }
   }
 })
+
+test('worker stores the whole order when it has several kits', async () => {
+  const source = await readFile(new URL('../supabase/functions/orders-worker/index.ts', import.meta.url), 'utf8')
+  const executable = stripTypeScriptTypes(source.replace(/^import .*;\r?\n/gm, ''))
+  const kit = { price: 39700, quantity: 5, products: [{ quantity: 5 }] }
+  const cases = [
+    { transaction: { total_price: 69400, quantity: 7 }, valor: 694, units: 7 },
+    { transaction: { total_price: 30000, quantity: 5 }, valor: 397, units: 5 },
+    { transaction: { quantity: 7 }, valor: 397, units: 7 },
+    { transaction: {}, valor: 397, units: 5 },
+  ]
+  for (const { transaction, valor, units } of cases) {
+    let handler, inserted
+    const payload = { type: 'order', status: 'order_created', started_at: '2026-12-09T11:25:03-03:00',
+      skaletracking: { id_venda: 'kits' }, product: kit, transaction }
+    const client = {
+      rpc: async (name) => name === 'read_orders_ingest_payloads'
+        ? { data: [{ msg_id: 1, read_ct: 1, enqueued_at: '2026-12-09T14:25:03Z', message: { payload } }] }
+        : { data: true },
+      from: () => ({ insert: async (values) => { inserted = values; return { error: null } } }),
+    }
+    runInNewContext(executable, { Deno: { env: { get: () => 'synthetic-test-value' }, serve: (fn) => { handler = fn } },
+      createClient: () => client, sumProductUnits, cancellationFromStatuses, TextEncoder, Response, crypto: { randomUUID }, console: { error: () => {} } })
+    await handler(new Request('https://worker.invalid', { method: 'POST', headers: { 'x-worker-secret': 'synthetic-test-value' }, body: '{}' }))
+    assert.equal(inserted.valor, valor)
+    assert.equal(inserted.product_units, units)
+  }
+})

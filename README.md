@@ -54,7 +54,7 @@ O endpoint não exige autenticação. Os cabeçalhos opcionais `x-webhook-id` e 
 
 A Edge Function privada `orders-worker` lê até 100 mensagens da fila por execução. Eventos `order_created` inserem uma nova linha usando `skaletracking.id_venda` como chave; os demais eventos apenas atualizam um pedido existente. Reenvios de criação são tratados de forma idempotente.
 
-O valor do pedido é normalizado de centavos para reais a partir de `product.price`. Mensagens inválidas ou eventos de atualização sem uma criação anterior são preservados na fila `orders_ingest_dlq`. Mensagens processadas com sucesso são arquivadas pelo PGMQ.
+O valor do pedido é normalizado de centavos para reais a partir de `product.price`. Quando o pedido tem mais de um kit (`transaction.quantity` maior que `product.quantity`), o Skale envia só o primeiro kit em `product`; nesse caso, `valor` usa `transaction.total_price` e `product_units` usa `transaction.quantity`. Mensagens inválidas ou eventos de atualização sem uma criação anterior são preservados na fila `orders_ingest_dlq`. Mensagens processadas com sucesso são arquivadas pelo PGMQ.
 
 O Supabase Cron invoca o worker automaticamente uma vez por minuto. Um lease no Postgres impede execuções concorrentes, e o segredo de invocação fica criptografado no Supabase Vault.
 
@@ -65,7 +65,7 @@ O Supabase Cron invoca o worker automaticamente uma vez por minuto. Um lease no 
 | `data` | `started_at` ou `started_at_data` + `started_at_hora`, somente no `order_created` |
 | `nome_cliente` | `customer.name` |
 | `contato_cliente` | `customer.phone` ou `customer.email` |
-| `valor` | `product.price / 100` |
+| `valor` | `product.price / 100`, ou `transaction.total_price / 100` com mais de um kit |
 | `observacao` | `skaletracking.observacao` |
 | `tratamento` | `product.name` |
 | `documento` | `customer.doc` |
