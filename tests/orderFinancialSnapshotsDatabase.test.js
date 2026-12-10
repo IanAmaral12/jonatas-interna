@@ -140,9 +140,9 @@ test('financial snapshots parse cents, merge versions, backfill and restrict acc
 test('worker snapshots created, duplicate and updated orders before archive; failures retry', async () => {
   const source = await readFile(new URL('../supabase/functions/orders-worker/index.ts', import.meta.url), 'utf8')
   const executable = stripTypeScriptTypes(source.replace(/^import .*;\r?\n/gm, ''))
-  for (const scenario of ['created','duplicate','updated','writer failure']) {
-    const calls=[]; let handler
-    const payload={type:'order',status:scenario==='updated'?'order_updated':'order_created',started_at:'2026-10-15T12:00:00-03:00',skaletracking:{id_venda:'one'},transaction:{payment_status:'Pago',paid_amount:44700}}
+  for (const scenario of ['created','duplicate','cancelled duplicate','updated','writer failure']) {
+    const calls=[]; const updates=[]; let handler
+    const payload={type:'order',status:scenario==='updated'?'order_updated':'order_created',started_at:'2026-10-15T12:00:00-03:00',skaletracking:{id_venda:'one',status_entrega:scenario==='cancelled duplicate'?'Cancelado':'Em transito'},transaction:{payment_status:'Pago',paid_amount:44700}}
     const message={msg_id:42,read_ct:1,enqueued_at:'2026-10-20T12:00:00Z',message:{payload}}
     if(scenario!=='updated') message.message.received_at='2026-10-20T11:00:00Z'
     const client={
@@ -152,8 +152,8 @@ test('worker snapshots created, duplicate and updated orders before archive; fai
         if(name==='record_order_financial_snapshot' && scenario==='writer failure')return {error:{message:'temporary snapshot failure'}}
         return {data:true}
       },
-      from:()=>({insert:async()=>({error:scenario==='duplicate'?{code:'23505'}:null}),
-        update:()=>({eq:()=>({select:async()=>({data:[{id:'one'}]})})})}),
+      from:()=>({insert:async()=>({error:scenario.endsWith('duplicate')?{code:'23505'}:null}),
+        update:(values)=>{updates.push(values);return {eq:()=>({select:async()=>({data:[{id:'one'}]})})}}}),
     }
     runInNewContext(executable,{Deno:{env:{get:()=> 'synthetic-test-value'},serve:fn=>{handler=fn}},
       createClient:()=>client,sumProductUnits,cancellationFromStatuses,TextEncoder,Response,crypto:{randomUUID},console:{error:()=>{}}})
@@ -164,6 +164,8 @@ test('worker snapshots created, duplicate and updated orders before archive; fai
     assert.equal(JSON.stringify(writer.args.p_payload),JSON.stringify(payload))
     assert.equal(writer.args.p_message_id,42)
     assert.equal(writer.args.p_received_at,message.message.received_at||message.enqueued_at)
+    if(scenario==='duplicate') assert.equal(updates.length,0,'a repeated creation must not overwrite newer data')
+    if(scenario==='cancelled duplicate') { assert.equal(updates.length,1); assert.equal(updates[0].cancelado,true); assert.equal(updates[0].status_rastreio,'Cancelado') }
     const archive=calls.findIndex(c=>c.name==='archive_orders_ingest_payload')
     if(scenario==='writer failure') { assert.equal(response.status,207); assert.equal(archive,-1) }
     else { assert.equal(response.status,200); assert.ok(archive>calls.indexOf(writer)) }

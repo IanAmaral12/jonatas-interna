@@ -325,6 +325,15 @@ Deno.serve(async (request) => {
         });
 
         if (insertError?.code === "23505") {
+          // Skale resends existing orders as order_created; a cancellation there must not be lost.
+          if (order.cancelado) {
+            const { error: cancelError } = await supabase
+              .from("orders")
+              .update(compactUpdate(order))
+              .eq("id", order.id)
+              .select("id");
+            if (cancelError) throw new Error(`Falha ao cancelar pedido: ${cancelError.message}`);
+          }
           result.duplicates += 1;
         } else if (insertError) {
           throw new Error(`Falha ao criar pedido: ${insertError.message}`);
