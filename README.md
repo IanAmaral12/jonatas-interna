@@ -81,7 +81,7 @@ O campo `orders.data` é um `timestamptz`. Datas sem offset explícito enviadas 
 
 A Edge Function privada `meta-ads-sync` usa a Graph API v26 para consultar as sete contas configuradas nos dois tokens, buscar Insights no nível de campanha e percorrer toda a paginação. A coleta usa `hourly_stats_aggregated_by_advertiser_time_zone`; cada retrato diário preenchido é substituído atomicamente, sem calcular diferenças entre totais acumulados. Respostas com `data: []` não alteram os dados existentes.
 
-O banco preserva moeda, fuso da conta, hora local da Meta e o instante equivalente em UTC. Campanhas são relacionadas aos vendedores por aliases normalizados e o dashboard calcula o CPA como investimento dividido por pedidos não cancelados no mesmo período.
+O banco preserva moeda, fuso da conta, hora local da Meta e o instante equivalente em UTC. Campanhas são relacionadas aos vendedores por aliases normalizados (um alias contido em outro alias encontrado, como "Pedro" em "Pedro Toledo", cede ao mais longo) e o dashboard calcula o CPA como investimento dividido por pedidos não cancelados no mesmo período.
 
 Custos originais ficam registrados em `spend`, enquanto `spend_usd` e `spend_brl` registram os valores convertidos. Desde 01/11/2026, o tráfego em USD usa a cotação diária USD/BRL do Banco Central pela [API Frankfurter v2](https://frankfurter.dev/), filtrada por `providers=BCB`, acrescida de 7% (`cotação × 1,07`). Para cada dia de gasto, vale a última cotação publicada até aquela data, incluindo fins de semana e feriados; referências com mais de 14 dias são rejeitadas. A cotação e sua data efetiva ficam registradas em cada linha; `meta_exchange_rates` guarda a referência original, sem o acréscimo.
 
